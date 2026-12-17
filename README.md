@@ -123,26 +123,22 @@ Full Disk Access**.
 
 ## wamd or wacli?
 
-[wacli](https://github.com/openclaw/wacli) is a popular WhatsApp command-line tool that can also **send** messages, so
-agents can reply for you. It works differently, and that difference matters:
+[wacli](https://github.com/openclaw/wacli) can also send messages. To do that it signs in to WhatsApp as a linked
+device, using an unofficial client library ([whatsmeow](https://github.com/tulir/whatsmeow)). wamd never connects to
+WhatsApp. It only reads the files the WhatsApp app already keeps on your Mac.
 
-| | **wamd** (with wacrawl) | **wacli** |
+| | wamd | wacli |
 |---|---|---|
-| How it gets your messages | Reads the files the official WhatsApp app keeps on your Mac | Signs in as an unofficial "linked device", over the WhatsApp Web protocol ([whatsmeow](https://github.com/tulir/whatsmeow)) |
-| Can send messages | No, it only reads | Yes |
-| Needs the WhatsApp Mac app | Yes | No |
-| Works with assistants that only read files | Yes, it makes plain files | No, the assistant has to run commands |
-| Risk to your account | None: it never connects to WhatsApp | Possible: see below |
+| Reads your chats | Yes | Yes |
+| Sends messages | No | Yes |
+| Connects to WhatsApp | No | Yes, as a linked device |
+| Needs WhatsApp for Mac | Yes | No |
+| Your assistant must run commands | No | Yes |
 
-**About that risk.** WhatsApp asks people [not to auto-message or use modified versions of
-WhatsApp](https://faq.whatsapp.com/361005896189245/). People using apps built on whatsmeow have reported being [logged
-out "for using an unofficial app"](https://github.com/tulir/whatsmeow/issues/561) and seeing ["Your account may be at
-risk"](https://github.com/tulir/whatsmeow/issues/810) warnings, mostly after automated or bulk sending. We found no
-ban reports in wacli's own issue tracker (as of December 2026), and light personal use may well be fine. Still, it's a
-risk you take on with any unofficial client.
-
-**In short:** use wamd if you want your assistant to *read* WhatsApp with no risk to your account. Use wacli if you
-need it to *send*, and you accept that risk.
+WhatsApp asks people [not to use unofficial apps](https://faq.whatsapp.com/361005896189245/), and accounts using them
+have been [logged out](https://github.com/tulir/whatsmeow/issues/561) or
+[warned](https://github.com/tulir/whatsmeow/issues/810). If your assistant only needs to read your chats, wamd avoids
+that risk.
 
 ---
 
