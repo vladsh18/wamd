@@ -111,6 +111,29 @@ WhatsApp folder and wacrawl's archive (`~/.wacrawl`) stay until you delete them.
 `cargo uninstall wamd && brew uninstall wacrawl`, then switch wacrawl off in **System Settings → Privacy & Security →
 Full Disk Access**.
 
+## wamd or wacli?
+
+[wacli](https://github.com/openclaw/wacli) is a popular WhatsApp command-line tool that can also **send** messages, so
+agents can reply for you. It works differently, and that difference matters:
+
+| | **wamd** (with wacrawl) | **wacli** |
+|---|---|---|
+| How it gets your messages | Reads the files the official WhatsApp app keeps on your Mac | Signs in as an unofficial "linked device", over the WhatsApp Web protocol ([whatsmeow](https://github.com/tulir/whatsmeow)) |
+| Can send messages | No, it only reads | Yes |
+| Needs the WhatsApp Mac app | Yes | No |
+| Works with assistants that only read files | Yes, it makes plain files | No, the assistant has to run commands |
+| Risk to your account | None: it never connects to WhatsApp | Possible: see below |
+
+**About that risk.** WhatsApp asks people [not to auto-message or use modified versions of
+WhatsApp](https://faq.whatsapp.com/361005896189245/). People using apps built on whatsmeow have reported being [logged
+out "for using an unofficial app"](https://github.com/tulir/whatsmeow/issues/561) and seeing ["Your account may be at
+risk"](https://github.com/tulir/whatsmeow/issues/810) warnings, mostly after automated or bulk sending. We found no
+ban reports in wacli's own issue tracker (as of December 2026), and light personal use may well be fine. Still, it's a
+risk you take on with any unofficial client.
+
+**In short:** use wamd if you want your assistant to *read* WhatsApp with no risk to your account. Use wacli if you
+need it to *send*, and you accept that risk.
+
 ---
 
 ### For developers
