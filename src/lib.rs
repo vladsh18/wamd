@@ -98,16 +98,20 @@ pub fn export(db: &Connection, archive: &Path) -> Result<usize> {
     let mut folders = HashSet::new();
     let mut index = Vec::new();
     for (jid, chat) in &chats {
-        let mut folder = chat
-            .title
-            .replace(['/', '\\', ':'], "-")
+        let base = chat.title.replace(['/', '\\', ':'], "-");
+        let base = base.trim().trim_start_matches('.');
+        // Mac disks treat "Sam" and "sam", or "é" and "e" + accent, as one name. Until the name is
+        // free, add the chat's ID, then a number: another chat may already be called "Sam (+1…)".
+        let mut folder = base.to_string();
+        let mut n = 1;
+        while folder.is_empty() || !folders.insert(disk_key(&folder)) {
+            n += 1;
+            folder = match n {
+                2 => format!("{base} ({})", name(jid)),
+                _ => format!("{base} ({}) {n}", name(jid)),
+            }
             .trim()
-            .trim_start_matches('.')
             .to_string();
-        // Mac disks treat "Sam" and "sam", or "é" and "e" + accent, as one name: keep them apart.
-        if folder.is_empty() || !folders.insert(disk_key(&folder)) {
-            folder = format!("{folder} ({})", name(jid));
-            folders.insert(disk_key(&folder));
         }
         for (month, page) in &chat.months {
             let kind = if chat.group { "group" } else { "chat" };
@@ -174,9 +178,16 @@ fn cell(text: &str) -> String {
     text.replace('\\', "\\\\").replace('|', "\\|")
 }
 
-/// A folder name as a Mac disk compares it: Unicode-normalized and lowercase.
+/// A folder name reduced so that any two names a Mac disk sees as the same get the same key.
+/// It folds more than the disk does (upper then lower case turns "ß" into "ss"), which can only
+/// add a suffix to a folder name, never let two chats share a folder.
 fn disk_key(folder: &str) -> String {
-    folder.nfd().collect::<String>().to_lowercase()
+    let folded = folder
+        .nfd()
+        .collect::<String>()
+        .to_uppercase()
+        .to_lowercase();
+    folded.nfd().collect()
 }
 
 /// A readable one-line label for a name or raw WhatsApp ID: phone numbers get a +, other IDs lose

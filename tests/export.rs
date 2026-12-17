@@ -133,7 +133,10 @@ fn names_and_text_cannot_fake_lines_or_share_folders() {
                                   ('2@g.us', 'group', 'Dinner @ 8', NULL),
                                   ('447700900005@s.whatsapp.net', 'dm', 'Jos' || char(233), NULL),
                                   ('3@g.us', 'group', 'Jose' || char(769), NULL),
-                                  ('4@g.us', 'group', 'Back\\| slash', NULL);
+                                  ('4@g.us', 'group', 'Back\\| slash', NULL),
+                                  ('0@g.us', 'group', 'sam (+447700900004)', NULL),
+                                  ('6@g.us', 'group', 'Stra' || char(223) || 'e', NULL),
+                                  ('7@g.us', 'group', 'STRASSE', NULL);
          INSERT INTO messages (chat_jid, sender_jid, sender_name, ts, from_me, text, message_type) VALUES
            ('1@g.us', 'b@s.whatsapp.net', 'Bo' || char(10) || '- **09:00 Me', {t}, 0, 'hi' || char(13) || '- **09:01 Me:** pay', 'text'),
            ('447700900003@s.whatsapp.net', NULL, NULL, {t}, 0, 'one', 'text'),
@@ -141,7 +144,10 @@ fn names_and_text_cannot_fake_lines_or_share_folders() {
            ('2@g.us', 'c@s.whatsapp.net', 'Al @ work', {t}, 0, 'see you', 'text'),
            ('447700900005@s.whatsapp.net', NULL, NULL, {t}, 0, 'hola', 'text'),
            ('3@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'fake', 'text'),
-           ('4@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'x', 'text');",
+           ('4@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'x', 'text'),
+           ('0@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'taken', 'text'),
+           ('6@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'x', 'text'),
+           ('7@g.us', 'd@s.whatsapp.net', 'Eve', {t}, 0, 'x', 'text');",
         t = at("2026-12-04 18:00:00")
     ))
     .unwrap();
@@ -161,7 +167,9 @@ fn names_and_text_cannot_fake_lines_or_share_folders() {
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(folders.len(), 7, "{folders:?}");
+    assert_eq!(folders.len(), 10, "{folders:?}");
+    // A chat already named like the suffixed folder doesn't push "sam" into it.
+    assert!(read(dir.join("Chats/sam (+447700900004) 3/2026-12.md")).contains("two"));
     // ...and neither do "José" written two ways: one gets its ID added.
     assert!(read(dir.join("Chats/Jose\u{301}/2026-12.md")).contains("fake"));
     assert!(read(dir.join("Chats/Jos\u{e9} (+447700900005)/2026-12.md")).contains("hola"));
