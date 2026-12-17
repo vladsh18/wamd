@@ -11,6 +11,16 @@ flowchart LR
 
 Then ask things like *"What did Ana say about the flights?"* or *"Summarize today's messages in the family group."*
 
+**Why wamd?**
+
+- 🛡️ **No risk to your WhatsApp account.** It never connects to WhatsApp. It only reads what the official app
+  already keeps on your Mac. Tools that sign in as an unofficial linked device can't promise that
+  ([see the comparison](#wamd-or-wacli)).
+- 📂 **Works with any assistant.** It makes plain files, so even an assistant that can only read files, not run
+  programs, can use your chats.
+- 🕰️ **Set and forget.** It updates every 5 minutes, and it keeps old messages after WhatsApp on your Mac has
+  dropped them.
+
 wamd is a small add-on to [wacrawl](https://github.com/openclaw/wacrawl), an open-source tool that archives
 WhatsApp on your Mac. wacrawl reads WhatsApp. wamd turns what it reads into files any app can open.
 
