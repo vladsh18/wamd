@@ -1,0 +1,21 @@
+[package]
+name = "wamd"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Keep a private, local Markdown copy of your WhatsApp Desktop chats on macOS, for AI assistants and search"
+license = "MIT"
+repository = "https://github.com/vladsh18/wamd"
+readme = "README.md"
+keywords = ["whatsapp", "markdown", "macos", "archive", "export"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+# Links the SQLite that ships with macOS: no bundled C, no other dependencies.
+rusqlite = "0.44.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

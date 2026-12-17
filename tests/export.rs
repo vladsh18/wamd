@@ -1,0 +1,118 @@
+//! Export a small archive shaped like wacrawl's (~/.wacrawl/wacrawl.db).
+
+use rusqlite::Connection;
+use std::fs;
+use std::path::Path;
+
+/// Local wall-clock time as a Unix timestamp, computed by SQLite like the exporter does.
+fn at(local: &str) -> String {
+    format!("CAST(strftime('%s', '{local}', 'utc') AS INTEGER)")
+}
+
+fn read(path: impl AsRef<Path>) -> String {
+    fs::read_to_string(path.as_ref()).unwrap_or_else(|e| panic!("{}: {e}", path.as_ref().display()))
+}
+
+#[test]
+fn empty_archive_writes_only_index_and_readme() {
+    let dir = std::env::temp_dir().join(format!("wamd-empty-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
+         CREATE TABLE messages (rowid INTEGER PRIMARY KEY, chat_jid TEXT, chat_name TEXT, sender_jid TEXT,
+             sender_name TEXT, ts INTEGER, from_me INTEGER, text TEXT, message_type TEXT, media_title TEXT,
+             deleted_at INTEGER);",
+    )
+    .unwrap();
+    assert_eq!(wamd::export(&db, &dir).unwrap(), 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn mirrors_wacrawl_archive_to_markdown() {
+    let dir = std::env::temp_dir().join(format!("wamd-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let archive = dir.join("WhatsApp");
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(&format!(
+        "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
+         CREATE TABLE messages (rowid INTEGER PRIMARY KEY AUTOINCREMENT, chat_jid TEXT NOT NULL, chat_name TEXT,
+             sender_jid TEXT, sender_name TEXT, ts INTEGER NOT NULL, from_me INTEGER NOT NULL, text TEXT,
+             message_type TEXT, media_title TEXT, deleted_at INTEGER);
+
+         INSERT INTO chats VALUES ('447700900001@s.whatsapp.net', 'dm', 'Mom', NULL),
+                                  ('120363@g.us', 'group', 'Family / Trip', NULL),
+                                  ('status@broadcast', 'status', NULL, NULL),
+                                  ('447700900002@s.whatsapp.net', 'dm', 'Mom', NULL),
+                                  ('999@s.whatsapp.net', 'dm', 'Removed', 1);
+         INSERT INTO messages (chat_jid, sender_jid, sender_name, ts, from_me, text, message_type, media_title, deleted_at) VALUES
+           ('447700900001@s.whatsapp.net', NULL, NULL, {nov}, 0, 'Did you land?', 'text', NULL, NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {nov2}, 1, 'Yes!\nall good', 'text', NULL, NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, 'Beach sunset', 'image', NULL, NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, NULL, 'document', 'Tickets.pdf', NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, '❤️', 'reaction', NULL, NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, NULL, 'type_75', NULL, NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, 'Lunch?', 'type_42', 'Lunch?', NULL),
+           ('447700900001@s.whatsapp.net', NULL, NULL, {dec}, 0, 'unsent', 'text', NULL, 5),
+           ('120363@g.us', 'a@s.whatsapp.net', 'Dad', {dec}, 0, 'Flights booked', 'text', NULL, NULL),
+           ('120363@g.us', '271828@lid', NULL, {dec}, 0, 'Great', 'text', NULL, NULL),
+           ('120363@g.us', NULL, NULL, {dec}, 0, 'Ana joined', 'group_event', NULL, NULL),
+           ('120363@g.us', '447700900009@s.whatsapp.net', '', {dec}, 0, 'https://example.com', 'link', NULL, NULL),
+           ('status@broadcast', NULL, NULL, {dec}, 0, 'my status', 'text', NULL, NULL),
+           ('447700900002@s.whatsapp.net', NULL, NULL, {dec}, 0, 'other mom', 'text', NULL, NULL),
+           ('999@s.whatsapp.net', NULL, NULL, {dec}, 0, 'gone', 'text', NULL, NULL);",
+        nov = at("2026-11-30 23:50:00"),
+        nov2 = at("2026-11-30 23:59:00"),
+        dec = at("2026-12-04 18:00:00"),
+    ))
+    .unwrap();
+
+    // 4 month files + INDEX.md + README.md.
+    assert_eq!(wamd::export(&db, &archive).unwrap(), 6);
+
+    // Months follow local time: 23:50 on 30 November stays in November.
+    let nov = read(archive.join("Chats/Mom/2026-11.md"));
+    assert!(
+        nov.starts_with(
+            "# Mom (chat), 2026-11\n\n## 2026-11-30\n\n- **23:50 Mom:** Did you land?\n"
+        )
+    );
+    assert!(nov.contains("- **23:59 Me:** Yes!\n  all good"));
+
+    // Media shows as a tag with its caption or file name; reactions and deleted messages are left out.
+    let dec = read(archive.join("Chats/Mom/2026-12.md"));
+    assert!(dec.contains(
+        "- **18:00 Mom:** [image] Beach sunset\n- **18:00 Mom:** [document] Tickets.pdf\n- **18:00 Mom:** Lunch?\n"
+    ));
+    assert!(!dec.contains("❤️") && !dec.contains("unsent") && !dec.contains("type_"));
+
+    // Group: names from wacrawl; a private @lid ID is never shown as a phone number; no join notices.
+    let group = read(archive.join("Chats/Family - Trip/2026-12.md"));
+    assert!(group.starts_with("# Family / Trip (group), 2026-12"));
+    assert!(group.contains("- **18:00 Dad:** Flights booked\n- **18:00 271828:** Great\n"));
+    assert!(group.contains("- **18:00 +447700900009:** https://example.com"));
+    assert!(!group.contains("joined"));
+
+    // A second "Mom" gets its own folder; Status and removed chats are never exported.
+    assert!(read(archive.join("Chats/Mom (+447700900002)/2026-12.md")).contains("other mom"));
+    assert_eq!(fs::read_dir(archive.join("Chats")).unwrap().count(), 3);
+    assert!(
+        read(archive.join("INDEX.md"))
+            .contains("| Family / Trip | 2026-12-04 | 3 | Chats/Family - Trip |")
+    );
+
+    // Nothing changed: nothing written.
+    assert_eq!(wamd::export(&db, &archive).unwrap(), 0);
+
+    // Renaming a chat moves it and cleans up: the other "Mom" takes the plain folder.
+    db.execute_batch("UPDATE chats SET name = 'Mum' WHERE jid = '447700900001@s.whatsapp.net'")
+        .unwrap();
+    wamd::export(&db, &archive).unwrap();
+    assert!(read(archive.join("Chats/Mum/2026-11.md")).starts_with("# Mum (chat)"));
+    assert!(read(archive.join("Chats/Mom/2026-12.md")).contains("other mom"));
+    assert!(!archive.join("Chats/Mom/2026-11.md").exists());
+    assert!(!archive.join("Chats/Mom (+447700900002)").exists());
+
+    fs::remove_dir_all(dir).unwrap();
+}
