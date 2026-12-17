@@ -84,7 +84,10 @@ pub fn export(db: &Connection, archive: &Path) -> Result<usize> {
         }
         page.push_str(&format!(
             "- **{time} {who}:** {}\n",
-            body.replace('\n', "\n  ")
+            // Every line break, \r included, stays inside this message.
+            body.replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .replace('\n', "\n  ")
         ));
         chat.count += 1;
     }
@@ -100,9 +103,10 @@ pub fn export(db: &Connection, archive: &Path) -> Result<usize> {
             .trim()
             .trim_start_matches('.')
             .to_string();
-        if folder.is_empty() || !folders.insert(folder.clone()) {
+        // Mac disks ignore case, so "Sam" and "sam" need different folders.
+        if folder.is_empty() || !folders.insert(folder.to_lowercase()) {
             folder = format!("{folder} ({})", name(jid));
-            folders.insert(folder.clone());
+            folders.insert(folder.to_lowercase());
         }
         for (month, page) in &chat.months {
             let kind = if chat.group { "group" } else { "chat" };
@@ -119,8 +123,11 @@ pub fn export(db: &Connection, archive: &Path) -> Result<usize> {
         index.push((
             chat.day.clone(),
             format!(
-                "| {} | {} | {} | Chats/{folder} |",
-                chat.title, chat.day, chat.count
+                "| {} | {} | {} | Chats/{} |",
+                cell(&chat.title),
+                chat.day,
+                chat.count,
+                cell(&folder)
             ),
         ));
     }
@@ -161,11 +168,18 @@ fn write(path: &Path, text: &str) -> Result<usize> {
     Ok(1)
 }
 
-/// A readable label for a raw WhatsApp ID: phone numbers get a +, other IDs lose their domain.
+/// Text for a Markdown table cell: a | inside it would end the cell early.
+fn cell(text: &str) -> String {
+    text.replace('|', "\\|")
+}
+
+/// A readable one-line label for a name or raw WhatsApp ID: phone numbers get a +, other IDs lose
+/// their domain. Line breaks become spaces, since other people choose names and group titles.
 fn name(id: &str) -> String {
-    match id.split_once('@') {
+    let label = match id.split_once('@') {
         Some((num, "s.whatsapp.net")) => format!("+{num}"),
-        Some((other, _)) => other.to_string(),
-        None => id.to_string(),
-    }
+        Some((other, "lid" | "g.us" | "broadcast" | "newsletter")) => other.to_string(),
+        _ => id.to_string(),
+    };
+    label.replace(char::is_control, " ")
 }

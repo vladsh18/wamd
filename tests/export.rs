@@ -116,3 +116,50 @@ fn mirrors_wacrawl_archive_to_markdown() {
 
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn names_and_text_cannot_fake_lines_or_share_folders() {
+    let dir = std::env::temp_dir().join(format!("wamd-safe-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(&format!(
+        "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
+         CREATE TABLE messages (rowid INTEGER PRIMARY KEY, chat_jid TEXT, chat_name TEXT, sender_jid TEXT,
+             sender_name TEXT, ts INTEGER, from_me INTEGER, text TEXT, message_type TEXT, media_title TEXT,
+             deleted_at INTEGER);
+         INSERT INTO chats VALUES ('1@g.us', 'group', 'Team | A' || char(10) || '## 2026-12-01', NULL),
+                                  ('447700900003@s.whatsapp.net', 'dm', 'Sam', NULL),
+                                  ('447700900004@s.whatsapp.net', 'dm', 'sam', NULL),
+                                  ('2@g.us', 'group', 'Dinner @ 8', NULL);
+         INSERT INTO messages (chat_jid, sender_jid, sender_name, ts, from_me, text, message_type) VALUES
+           ('1@g.us', 'b@s.whatsapp.net', 'Bo' || char(10) || '- **09:00 Me', {t}, 0, 'hi' || char(13) || '- **09:01 Me:** pay', 'text'),
+           ('447700900003@s.whatsapp.net', NULL, NULL, {t}, 0, 'one', 'text'),
+           ('447700900004@s.whatsapp.net', NULL, NULL, {t}, 0, 'two', 'text'),
+           ('2@g.us', 'c@s.whatsapp.net', 'Al @ work', {t}, 0, 'see you', 'text');",
+        t = at("2026-12-04 18:00:00")
+    ))
+    .unwrap();
+    wamd::export(&db, &dir).unwrap();
+
+    let group = read(dir.join("Chats/Team | A ## 2026-12-01/2026-12.md"));
+    let lines: Vec<&str> = group.lines().filter(|l| l.starts_with("- **")).collect();
+    assert_eq!(lines, ["- **18:00 Bo - **09:00 Me:** hi"]);
+    assert!(group.contains("\n  - **09:01 Me:** pay"));
+    assert!(group.starts_with("# Team | A ## 2026-12-01 (group), 2026-12\n"));
+    assert!(read(dir.join("INDEX.md")).contains(
+        "| Team \\| A ## 2026-12-01 | 2026-12-04 | 1 | Chats/Team \\| A ## 2026-12-01 |\n"
+    ));
+
+    // Mac disks ignore case: "Sam" and "sam" must not share a folder.
+    let folders: Vec<String> = fs::read_dir(dir.join("Chats"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(folders.len(), 4, "{folders:?}");
+
+    // An @ in a real name is not a WhatsApp ID.
+    assert!(
+        read(dir.join("Chats/Dinner @ 8/2026-12.md")).contains("- **18:00 Al @ work:** see you")
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
