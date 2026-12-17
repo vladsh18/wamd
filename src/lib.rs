@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
+use unicode_normalization::UnicodeNormalization;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -103,10 +104,10 @@ pub fn export(db: &Connection, archive: &Path) -> Result<usize> {
             .trim()
             .trim_start_matches('.')
             .to_string();
-        // Mac disks ignore case, so "Sam" and "sam" need different folders.
-        if folder.is_empty() || !folders.insert(folder.to_lowercase()) {
+        // Mac disks treat "Sam" and "sam", or "é" and "e" + accent, as one name: keep them apart.
+        if folder.is_empty() || !folders.insert(disk_key(&folder)) {
             folder = format!("{folder} ({})", name(jid));
-            folders.insert(folder.to_lowercase());
+            folders.insert(disk_key(&folder));
         }
         for (month, page) in &chat.months {
             let kind = if chat.group { "group" } else { "chat" };
@@ -170,7 +171,12 @@ fn write(path: &Path, text: &str) -> Result<usize> {
 
 /// Text for a Markdown table cell: a | inside it would end the cell early.
 fn cell(text: &str) -> String {
-    text.replace('|', "\\|")
+    text.replace('\\', "\\\\").replace('|', "\\|")
+}
+
+/// A folder name as a Mac disk compares it: Unicode-normalized and lowercase.
+fn disk_key(folder: &str) -> String {
+    folder.nfd().collect::<String>().to_lowercase()
 }
 
 /// A readable one-line label for a name or raw WhatsApp ID: phone numbers get a +, other IDs lose

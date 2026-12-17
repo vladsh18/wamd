@@ -115,7 +115,8 @@ Full Disk Access**.
 
 ### For developers
 
-About 370 lines of Rust. The one dependency is `rusqlite`, which uses the SQLite built into macOS.
+About 400 lines of Rust and two dependencies: `rusqlite`, which uses the SQLite built into macOS, and
+`unicode-normalization`, to compare folder names the way Mac disks do.
 
 - `src/lib.rs` reads `~/.wacrawl/wacrawl.db` with one SQL query, on a connection that refuses writes. It writes
   `Chats/<name>/<YYYY-MM>.md` and `INDEX.md`, rewriting a file only when its text changed and deleting the files of

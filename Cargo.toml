@@ -13,6 +13,8 @@ categories = ["command-line-utilities"]
 [dependencies]
 # Links the SQLite that ships with macOS: no bundled C, no other dependencies.
 rusqlite = "0.44.0"
+# Folder names are compared the way Mac disks compare them (Unicode-normalized, any case).
+unicode-normalization = "0.1.26"
 
 [profile.release]
 opt-level = "s"
