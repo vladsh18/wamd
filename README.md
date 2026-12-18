@@ -106,12 +106,24 @@ running after a restart, while you're logged in. It also keeps old messages afte
 New messages reach the folder within about 5 minutes, once WhatsApp on your Mac has received them. Open it now and
 then so it can catch up with your phone.
 
+## Update
+
+Run the install line again:
+
+```bash
+cargo install --git https://github.com/vladsh18/wamd && ~/.cargo/bin/wamd setup
+```
+
+wacrawl keeps its Full Disk Access, so when setup asks, just press Enter. The next update rewrites any file the new
+version writes differently.
+
 ## Something wrong?
 
 | What you see | What to do |
 |---|---|
 | The **Chats** folder stays empty | In System Settings → Privacy & Security → **Full Disk Access**, check that **wacrawl** is listed and switched on. |
 | Your assistant reads WhatsApp off the screen | Give it the WhatsApp folder (see above). |
+| Each message shows up several times in a row | Update wamd (see above). Older versions wrote every copy that wacrawl stored. |
 | Something else | Look at the log: `tail ~/Library/Application\ Support/wamd/wamd.log` |
 
 ## Stop using it
@@ -150,7 +162,7 @@ About 400 lines of Rust and two dependencies: `rusqlite`, which uses the SQLite 
 - `src/lib.rs` reads `~/.wacrawl/wacrawl.db` with one SQL query, on a connection that refuses writes. It writes
   `Chats/<name>/<YYYY-MM>.md` and `INDEX.md`, rewriting a file only when its text changed and deleting the files of
   removed or renamed chats. Reactions, group notices, Status, Channels, deleted messages and empty system events are
-  left out.
+  left out. wacrawl can store one message as several rows (same chat and `msg_id`); only the first is written.
 - `src/main.rs` has the `setup`, `run` and `uninstall` commands. Setup installs two LaunchAgents (macOS background
   jobs). `wacrawl import` runs every 5 minutes from a fixed copy in `~/Library/Application Support/wamd`, which holds
   Full Disk Access ([as wacrawl recommends](https://github.com/openclaw/wacrawl/blob/main/docs/scheduled-imports.md)).
