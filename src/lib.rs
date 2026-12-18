@@ -10,9 +10,15 @@ use unicode_normalization::UnicodeNormalization;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Every live message with its chat, sender and local time, oldest first per chat.
+/// wacrawl's merge import can store one WhatsApp message as several rows (same chat and msg_id,
+/// new event_id each time it sees the message at another source row): keep only the first row.
 const MESSAGES: &str = "
-WITH m AS (SELECT *, datetime(ts, 'unixepoch', 'localtime') AS t FROM messages
-           WHERE deleted_at IS NULL AND message_type NOT IN ('reaction', 'system', 'group_event'))
+WITH m AS (SELECT * FROM (
+             SELECT *, datetime(ts, 'unixepoch', 'localtime') AS t,
+                    row_number() OVER (PARTITION BY chat_jid, COALESCE(msg_id, 'row ' || rowid) ORDER BY rowid) AS copy
+             FROM messages
+             WHERE deleted_at IS NULL AND message_type NOT IN ('reaction', 'system', 'group_event'))
+           WHERE copy = 1)
 SELECT m.chat_jid, COALESCE(NULLIF(c.name, ''), NULLIF(m.chat_name, ''), m.chat_jid), c.kind = 'group',
        m.from_me, COALESCE(m.text, ''), COALESCE(m.message_type, ''), COALESCE(m.media_title, ''),
        COALESCE(NULLIF(m.sender_name, ''), m.sender_jid, ''),

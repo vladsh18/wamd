@@ -22,7 +22,7 @@ fn empty_archive_writes_only_index_and_readme() {
         "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
          CREATE TABLE messages (rowid INTEGER PRIMARY KEY, chat_jid TEXT, chat_name TEXT, sender_jid TEXT,
              sender_name TEXT, ts INTEGER, from_me INTEGER, text TEXT, message_type TEXT, media_title TEXT,
-             deleted_at INTEGER);",
+             deleted_at INTEGER, msg_id TEXT);",
     )
     .unwrap();
     assert_eq!(wamd::export(&db, &dir).unwrap(), 2);
@@ -39,7 +39,7 @@ fn mirrors_wacrawl_archive_to_markdown() {
         "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
          CREATE TABLE messages (rowid INTEGER PRIMARY KEY AUTOINCREMENT, chat_jid TEXT NOT NULL, chat_name TEXT,
              sender_jid TEXT, sender_name TEXT, ts INTEGER NOT NULL, from_me INTEGER NOT NULL, text TEXT,
-             message_type TEXT, media_title TEXT, deleted_at INTEGER);
+             message_type TEXT, media_title TEXT, deleted_at INTEGER, msg_id TEXT);
 
          INSERT INTO chats VALUES ('447700900001@s.whatsapp.net', 'dm', 'Mom', NULL),
                                   ('120363@g.us', 'group', 'Family / Trip', NULL),
@@ -126,7 +126,7 @@ fn names_and_text_cannot_fake_lines_or_share_folders() {
         "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
          CREATE TABLE messages (rowid INTEGER PRIMARY KEY, chat_jid TEXT, chat_name TEXT, sender_jid TEXT,
              sender_name TEXT, ts INTEGER, from_me INTEGER, text TEXT, message_type TEXT, media_title TEXT,
-             deleted_at INTEGER);
+             deleted_at INTEGER, msg_id TEXT);
          INSERT INTO chats VALUES ('1@g.us', 'group', 'Team | A' || char(10) || '## 2026-12-01', NULL),
                                   ('447700900003@s.whatsapp.net', 'dm', 'Sam', NULL),
                                   ('447700900004@s.whatsapp.net', 'dm', 'sam', NULL),
@@ -180,5 +180,45 @@ fn names_and_text_cannot_fake_lines_or_share_folders() {
     assert!(
         read(dir.join("Chats/Dinner @ 8/2026-12.md")).contains("- **18:00 Al @ work:** see you")
     );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_message_imported_several_times_is_written_once() {
+    let dir = std::env::temp_dir().join(format!("wamd-dup-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let db = Connection::open_in_memory().unwrap();
+    // wacrawl's merge import can store one WhatsApp message (same chat and msg_id) as several rows.
+    db.execute_batch(&format!(
+        "CREATE TABLE chats (jid TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT, deleted_at INTEGER);
+         CREATE TABLE messages (rowid INTEGER PRIMARY KEY AUTOINCREMENT, chat_jid TEXT NOT NULL, chat_name TEXT,
+             sender_jid TEXT, sender_name TEXT, ts INTEGER NOT NULL, from_me INTEGER NOT NULL, text TEXT,
+             message_type TEXT, media_title TEXT, deleted_at INTEGER, msg_id TEXT NOT NULL);
+         INSERT INTO chats VALUES ('1@g.us', 'group', 'Team', NULL), ('2@g.us', 'group', 'Other', NULL);
+         INSERT INTO messages (chat_jid, sender_jid, sender_name, ts, from_me, text, message_type, msg_id) VALUES
+           ('1@g.us', 'a@s.whatsapp.net', 'Ann', {t1}, 0, 'first', 'text', 'A'),
+           ('1@g.us', 'b@s.whatsapp.net', 'Bo', {t2}, 0, 'second', 'text', 'B'),
+           ('1@g.us', 'a@s.whatsapp.net', 'Ann', {t1}, 0, 'first', 'text', 'A'),
+           ('1@g.us', 'b@s.whatsapp.net', 'Bo', {t2}, 0, 'second', 'text', 'B'),
+           ('1@g.us', 'a@s.whatsapp.net', 'Ann', {t1}, 0, 'first', 'text', 'A'),
+           ('1@g.us', 'b@s.whatsapp.net', 'Bo', {t2}, 0, 'ok', 'text', 'C'),
+           ('1@g.us', 'b@s.whatsapp.net', 'Bo', {t2}, 0, 'ok', 'text', 'D'),
+           ('2@g.us', 'a@s.whatsapp.net', 'Ann', {t1}, 0, 'elsewhere', 'text', 'A');",
+        t1 = at("2026-12-04 18:00:00"),
+        t2 = at("2026-12-04 18:05:00"),
+    ))
+    .unwrap();
+    wamd::export(&db, &dir).unwrap();
+
+    // One line per message; two different messages that read the same both stay.
+    let team = read(dir.join("Chats/Team/2026-12.md"));
+    assert_eq!(
+        team,
+        "# Team (group), 2026-12\n\n## 2026-12-04\n\n- **18:00 Ann:** first\n- **18:05 Bo:** second\n\
+         - **18:05 Bo:** ok\n- **18:05 Bo:** ok\n"
+    );
+    // The same msg_id in another chat is another message.
+    assert!(read(dir.join("Chats/Other/2026-12.md")).contains("- **18:00 Ann:** elsewhere\n"));
+    assert!(read(dir.join("INDEX.md")).contains("| Team | 2026-12-04 | 4 | Chats/Team |"));
     fs::remove_dir_all(dir).unwrap();
 }
