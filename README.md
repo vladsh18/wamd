@@ -47,7 +47,8 @@ Inside a file:
 > - **18:02 Me:** [image] Beach sunset
 
 All your chats and groups, in any language, with real names instead of phone numbers where WhatsApp knows them.
-Spotlight finds words in them too.
+Spotlight finds words in them too. History goes back as far as WhatsApp on your Mac has it: when you link a Mac, your
+phone sends it only recent messages, not every chat's full history.
 
 ## Private by design
 
@@ -114,8 +115,8 @@ Run the install line again:
 cargo install --git https://github.com/vladsh18/wamd && ~/.cargo/bin/wamd setup
 ```
 
-wacrawl keeps its Full Disk Access, so when setup asks, just press Enter. The next update rewrites any file the new
-version writes differently.
+wacrawl keeps its Full Disk Access, so when setup asks, just press Enter. Setup restarts the updates right away, which
+rewrites any file the new version writes differently.
 
 ## Something wrong?
 
